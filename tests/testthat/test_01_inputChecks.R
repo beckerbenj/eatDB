@@ -58,23 +58,38 @@ test_that("Illegal variable name checking ", {
   })
 })
 
-test_that("Error for character foreign keys", {
+test_that("Non-numeric foreign keys identify the table and explain the numeric requirement", {
   dfList3 <- dfList2 <- dfList
   dfList2$df1$ID2 <- as.character(dfList$df1$ID2)
   dfList3$df2$ID2 <- as.factor(dfList$df2$ID2)
   expect_error(check_input(dfList = dfList2, pkList = pkList, fkList = fkList),
-               "All foreign keys have to be numeric. Check keys in df1.")
+               "numeric.*Check keys in df1.*Character keys can slow down SQLite joins")
   expect_error(check_input(dfList = dfList3, pkList = pkList, fkList = fkList),
-               "All foreign keys have to be numeric. Check keys in df2.")
+               "numeric.*Check keys in df2.*Character keys can slow down SQLite joins")
 })
 
 test_that("Test if left joins are sufficient", {
   dfList2 <- dfList
   dfList2$df2[3, ] <- c(3, 1)
-  expect_warning(check_input(dfList = dfList2, pkList = pkList, fkList = fkList), "For some rows, left joining df2 and df1 by ID2 will yield weird results.")
+  expect_warning(check_input(dfList = dfList2, pkList = pkList, fkList = fkList),
+                 "dbPull.*left joins in dfList order.*unmatched rows on the right may")
   dfList3 <- dfList
   dfList3$df1[2, ] <- c(3, 3)
   expect_silent(check_input(dfList = dfList3, pkList = pkList, fkList = fkList))
+})
+
+test_that("Unmatched rows are counted separately for each foreign key column", {
+  keys <- c("id", "wave")
+  dfList <- list(parent = data.frame(id = 1, wave = 1),
+                 child = data.frame(id = c(2, 2), wave = 1:2))
+  pkList <- list(parent = keys, child = keys)
+  fkList <- list(parent = list(References = NULL, Keys = NULL),
+                 child = list(References = "parent", Keys = keys))
+
+  warnings <- capture_warnings(check_input(dfList, pkList, fkList))
+  expect_length(warnings, 2)
+  expect_match(warnings[1], "child.id has no match in parent.id for 2 rows", fixed = TRUE)
+  expect_match(warnings[2], "child.wave has no match in parent.wave for 1 row", fixed = TRUE)
 })
 
 test_that("Check for duplicate variables within a data table", {

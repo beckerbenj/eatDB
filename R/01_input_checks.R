@@ -74,14 +74,24 @@ check_fk <- function(foreignKey, df_name, dfList, pkList) {
   if(any(!keys %in% names(dfList[[df_name]]))) stop(paste(print_keys, "are not variables in", df_name, "."))
   if(any(!keys %in% names(dfList[[ref]]))) stop(paste(print_keys, "are not variables in", ref, "."))
 
-  # test whether there are rows lost by left joins and full joins become necessary
+  # Count unmatched rows separately for each foreign key column
   for(i in keys) {
-    if(any(!dfList[[df_name]][[i]] %in% dfList[[ref]][[i]])) warning("For some rows, left joining ", df_name, " and ", ref, " by ", i, " will yield weird results.", call. = FALSE)
+    n_unmatched <- sum(!dfList[[df_name]][[i]] %in% dfList[[ref]][[i]])
+    if(n_unmatched > 0) {
+      warning("Foreign key ", df_name, ".", i, " has no match in ", ref, ".", i,
+              " for ", n_unmatched, ngettext(n_unmatched, " row. ", " rows. "),
+              "dbPull() uses left joins in dfList order, so unmatched rows on the right ",
+              "may be missing from the merged result.", call. = FALSE)
+    }
   }
 
-  # all keys must be numerics, strings slow down SQLite A LOT
-  if(any(!unlist(lapply(dfList[[df_name]][, keys], is.numeric)))) stop("All foreign keys have to be numeric. Check keys in ", df_name, ".")
-  if(any(!unlist(lapply(dfList[[ref]][, keys], is.numeric)))) stop("All foreign keys have to be numeric. Check keys in ", ref, ".")
+  key_hint <- "Character keys can slow down SQLite joins."
+  if(any(!unlist(lapply(dfList[[df_name]][, keys], is.numeric)))) {
+    stop("All foreign keys have to be numeric. Check keys in ", df_name, ". ", key_hint)
+  }
+  if(any(!unlist(lapply(dfList[[ref]][, keys], is.numeric)))) {
+    stop("All foreign keys have to be numeric. Check keys in ", ref, ". ", key_hint)
+  }
   return()
 }
 
